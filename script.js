@@ -1,5 +1,5 @@
-/* GULABDAS storefront, Phase 1. One file by design; sections: util, products, router, views, cart, wiring.
-   Every product, price and stock figure comes from /api. The cart stores only ids, sizes and quantities. */
+/* GULABDAS storefront. Static site, no server. One file by design; sections: util, products, router, views, legal/checkout/mock payments, cart, wiring.
+   Store data comes from fixture-api.js. The cart stores only ids, sizes and quantities; test orders and test stock sales live in this browser. */
 (() => {
 'use strict';
 
@@ -36,8 +36,9 @@ const openWA = text => { const n = String(S.cfg.whatsapp || '').replace(/\D/g, '
 const hideLayers = () => $$('.offcanvas.show').forEach(o => bootstrap.Offcanvas.getInstance(o)?.hide());
 
 /* ---------- products ---------- */
-const stockOf = (p, size) => p.sizes?.find(s => s.size === size)?.stock ?? 0;
-const totalStock = p => (p.sizes || []).reduce((a, s) => a + s.stock, 0);
+const sold = store.get('gd_sold', {});   // test-mode sales in this browser: { 'productId:size': qty }
+const stockOf = (p, size) => Math.max(0, (p.sizes?.find(s => s.size === size)?.stock ?? 0) - (sold[`${p.id}:${size}`] || 0));
+const totalStock = p => (p.sizes || []).reduce((a, s) => a + stockOf(p, s.size), 0);
 const stockLabel = n => n <= 0 ? 'Sold out' : n <= 3 ? `Only ${n} left` : 'In stock';
 const pic = (p, i = 0, sizes = '(min-width:992px) 25vw, 50vw', eager = false) => {
   const im = p.images?.[i];
@@ -60,7 +61,11 @@ const routes = [
   [/^\/(boys|girls)\/?$/, m => shop({ gender: m[1] })],
   [/^\/collections\/([\w-]+)\/?$/, m => shop({ collection: m[1] })],
   [/^\/product\/([\w-]+)\/?$/, m => product(m[1])],
-  [/^\/our-story\/?$/, () => story()]
+  [/^\/our-story\/?$/, () => story()],
+  [/^\/checkout\/?$/, () => checkout()],
+  [/^\/order\/([\w-]+)\/?$/, m => orderPage(m[1])],
+  [/^\/orders\/?$/, () => ordersPage()],
+  [/^\/legal\/([\w-]+)\/?$/, m => legal(m[1])]
 ];
 let navId = 0;
 async function render() {
@@ -173,6 +178,147 @@ async function product(slug) {
   return { title: p.name, desc: String(p.description || '').slice(0, 155), node };
 }
 
+/* ---------- legal pages, checkout and MOCK payments ---------- */
+const LEGAL_DOCS = [['privacy', 'Privacy policy'], ['terms', 'Terms and conditions'], ['shipping', 'Shipping and delivery'], ['returns', 'Returns, refunds and cancellation'], ['security', 'Security'], ['contact', 'Contact and grievances']];
+function legal(doc) {
+  const src = $('#tpl-legal').content.querySelector(`[data-doc="${doc}"]`);
+  if (!src) return { title: 'Page not found', node: el(empty('Page not found', 'That page doesn\u2019t exist.')) };
+  const node = el(`<div class="container-xl doc-wrap py-4 py-lg-5"><nav class="doc-nav" aria-label="Legal pages">${LEGAL_DOCS.map(([k, t]) => `<a href="#/legal/${k}" data-link${k === doc ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav></div>`);
+  const art = src.cloneNode(true); node.firstChild.append(art);
+  const L = S.cfg.legal || {};
+  $$('[data-cfg]', art).forEach(m => { const v = L[m.dataset.cfg] || S.cfg.store?.[m.dataset.cfg]; if (v) { m.textContent = v; m.classList.remove('fill'); } });
+  if (L.reviewed === true) $$('.draftnote', art).forEach(n => n.remove());
+  return { title: art.dataset.title, desc: `${art.dataset.title} for GULABDAS.`, node };
+}
+
+const FMT = { INR: 'en-IN', USD: 'en-US', CAD: 'en-CA' };
+const COUNTRY = { IN: 'India', US: 'United States', CA: 'Canada' };
+const POSTAL = { IN: [/^\d{6}$/, '6-digit PIN code'], US: [/^\d{5}(-\d{4})?$/, '5-digit ZIP code'], CA: [/^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$/, 'postal code such as A1A 1A1'] };
+const fmt = (cur, minor) => new Intl.NumberFormat(FMT[cur], { style: 'currency', currency: cur, maximumFractionDigits: cur === 'INR' ? 0 : 2 }).format(minor / 100);
+const orders = () => store.get('gd_orders', []);
+const saveOrder = o => store.set('gd_orders', [o, ...orders().filter(x => x.id !== o.id)].slice(0, 20));   // test orders live only in this browser
+const totals = lines => {                                    // INR paise in, charged-currency minor units out; unset shipping/tax count as 0 and are flagged
+  const m = MARKETS[S.country], sub = lines.reduce((a, l) => a + S.items[l.id].price * l.qty, 0);
+  const ship = S.cfg.shipping?.[S.country] ?? 0, tax = Math.round((sub + ship) * (S.cfg.taxPercent?.[S.country] ?? 0) / 100), total = sub + ship + tax, fx = S.cfg.rates?.[m.cur] ?? 1;
+  return { sub, ship, tax, total, cur: m.cur, fx, charge: Math.round(total * fx) };
+};
+
+async function checkout() {
+  if (!S.cart.length) return { title: 'Checkout', node: el(empty('Your cart is empty', 'Add something you love, then come back to check out.')) };
+  const items = (await api('/products?ids=' + [...new Set(S.cart.map(l => l.id))].join(','))).items;
+  S.items = Object.fromEntries(items.map(p => [p.id, p]));
+  S.cart = S.cart.filter(l => S.items[l.id] && stockOf(S.items[l.id], l.size) >= l.qty); saveCart();
+  if (!S.cart.length) return { title: 'Checkout', node: el(empty('Those items just sold out', 'Please choose something else.')) };
+  const c = S.country, t = totals(S.cart), pend = k => S.cfg[k]?.[c] == null;
+  const f = (id, label, attrs = '') => `<label class="flabel" for="co-${id}">${label}</label><input class="form-control" id="co-${id}" name="${id}" required ${attrs}>`;
+  const node = el(`<div class="container-xl py-4 py-lg-5"><h1>Checkout</h1>
+  <p class="testbar"><strong>Test mode.</strong> Payments on this site are simulated: no money moves and no card or bank details are collected.</p>
+  <form id="co" class="row g-4" novalidate>
+    <div class="col-lg-7"><h2 class="h4">Your details</h2>
+      ${f('name', 'Full name', 'autocomplete="name"')}${f('email', 'Email', 'type="email" autocomplete="email"')}${f('mobile', 'Mobile number', 'type="tel" autocomplete="tel" inputmode="tel"')}
+      <p class="flabel mb-0">Delivering to</p><p class="mb-0">${COUNTRY[c]} (change the country with the selector at the top; you are charged in ${t.cur})</p>
+      ${f('address', 'Address', 'autocomplete="street-address"')}
+      <div class="row"><div class="col-6">${f('city', 'City', 'autocomplete="address-level2"')}</div><div class="col-6">${f('state', 'State or province', 'autocomplete="address-level1"')}</div></div>
+      ${f('postal', c === 'IN' ? 'PIN code' : c === 'US' ? 'ZIP code' : 'Postal code', 'autocomplete="postal-code"')}
+      <fieldset class="mt-4"><legend class="flabel">Delivery method</legend>
+        <div class="form-check"><input class="form-check-input" type="radio" name="delivery" id="d1" value="standard" checked><label class="form-check-label" for="d1">Standard delivery (charge and timing confirmed by our team)</label></div>
+        ${c === 'IN' ? '<div class="form-check"><input class="form-check-input" type="radio" name="delivery" id="d2" value="pickup"><label class="form-check-label" for="d2">Collect from our Ahmedabad store</label></div>' : ''}</fieldset></div>
+    <div class="col-lg-5"><div class="co-sum"><h2 class="h4">Order summary</h2>
+      ${S.cart.map(l => { const p = S.items[l.id]; return `<div class="d-flex justify-content-between gap-3 py-2 border-bottom"><span>${esc(p.name)}<br><small class="muted">Size ${l.size}, qty ${l.qty}</small></span><span>${money(p.price * l.qty)}</span></div>`; }).join('')}
+      <dl class="co-tot"><dt>Subtotal</dt><dd>${money(t.sub)}</dd><dt>Shipping</dt><dd>${pend('shipping') ? 'To be confirmed' : money(t.ship)}</dd><dt>Tax</dt><dd>${pend('taxPercent') ? 'To be confirmed' : money(t.tax)}</dd><dt>Total</dt><dd><strong>${money(t.total)}</strong></dd></dl>
+      <p class="small muted">You would be charged <strong>${fmt(t.cur, t.charge)}</strong> (test). Prices are converted from INR at the store\u2019s configured rate. Anything marked \u201cto be confirmed\u201d is not included yet; our team confirms it before any live payment.</p>
+      <div class="form-check"><input class="form-check-input" type="checkbox" id="co-terms" name="terms" required><label class="form-check-label small" for="co-terms">I agree to the <a href="#/legal/terms" target="_blank" rel="noopener">terms and conditions</a>, <a href="#/legal/privacy" target="_blank" rel="noopener">privacy policy</a> and <a href="#/legal/returns" target="_blank" rel="noopener">returns policy</a>.</label></div>
+      <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="co-test" name="test" required><label class="form-check-label small" for="co-test">I understand this is a test payment and nothing will be charged.</label></div>
+      <div id="co-err" class="small mt-3" role="alert" tabindex="-1"></div>
+      <button class="btn btn-gd w-100 mt-3">Place order and pay (test)</button></div></div></form></div>`);
+  return { title: 'Checkout', desc: 'Checkout (test mode) at GULABDAS.', node };
+}
+
+function placeOrder(form) {
+  const d = Object.fromEntries(new FormData(form)), c = S.country, errs = [], v = k => String(d[k] || '').trim();
+  if (v('name').length < 2) errs.push('Enter your full name.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) errs.push('Enter a valid email address.');
+  const digits = v('mobile').replace(/\D/g, ''); if (digits.length < 7 || digits.length > 15) errs.push('Enter a valid mobile number.');
+  if (v('address').length < 3) errs.push('Enter your address.');
+  if (v('city').length < 2) errs.push('Enter your city.');
+  if (v('state').length < 2) errs.push('Enter your state or province.');
+  if (!POSTAL[c][0].test(v('postal'))) errs.push(`Enter a valid ${POSTAL[c][1]}.`);
+  if (!d.terms) errs.push('Please accept the terms, privacy policy and returns policy.');
+  if (!d.test) errs.push('Please confirm you understand this is a test payment.');
+  const box = $('#co-err');
+  if (errs.length) { box.innerHTML = errs.map(e => `<div>${esc(e)}</div>`).join(''); box.focus(); return; }
+  box.textContent = '';
+  const t = totals(S.cart);
+  const o = { id: 'GD-' + Date.now().toString(36).toUpperCase(), at: Date.now(), status: 'pending_payment',
+    customer: { name: v('name'), email: v('email'), mobile: v('mobile') },
+    address: { line: v('address'), city: v('city'), state: v('state'), postal: v('postal'), country: COUNTRY[c] },
+    delivery: d.delivery === 'pickup' && c === 'IN' ? 'pickup' : 'standard',
+    items: S.cart.map(l => ({ id: l.id, size: l.size, qty: l.qty, name: S.items[l.id].name, unit: S.items[l.id].price })),
+    totals: t, shippingPending: S.cfg.shipping?.[c] == null, taxPending: S.cfg.taxPercent?.[c] == null, payment: { provider: 'mock', status: 'unpaid' } };
+  saveOrder(o); gateway(o);
+}
+
+/* The mock gateway: three buttons instead of card fields, so nobody can type real card details into a test page.
+   A real provider replaces gateway() and settle(), and verifies payments on a server; browser-only code cannot do that securely. */
+function gateway(o) {
+  $('#gw-body').innerHTML = `<p class="testbar"><strong>Test gateway.</strong> No real payment happens here. Choose an outcome to simulate.</p>
+  <p class="mb-1">Order ${esc(o.id)}</p><p class="h3 mb-1">${fmt(o.totals.cur, o.totals.charge)}</p><p class="small muted">Charged currency: ${o.totals.cur} (test)</p>
+  <div class="d-grid gap-2">${[['paid', 'Simulate a successful payment'], ['failed', 'Simulate a declined payment'], ['pending', 'Simulate a pending payment (for example a bank transfer)']].map(([k, t]) => `<button type="button" class="btn btn-ghost" data-gw="${k}" data-oid="${esc(o.id)}">${t}</button>`).join('')}<button type="button" class="link-gd mt-2 align-self-center" data-gw="cancel" data-oid="${esc(o.id)}">Cancel and go back</button></div>`;
+  bootstrap.Modal.getOrCreateInstance('#gateway').show();
+}
+async function settle(o, status) {
+  if (o.payment.status === 'paid') return;                   // idempotent: a payment is only applied once
+  if (status === 'paid') {
+    const by = Object.fromEntries((await api('/products?ids=' + o.items.map(i => i.id).join(','))).items.map(p => [p.id, p]));
+    if (o.items.some(i => !by[i.id] || stockOf(by[i.id], i.size) < i.qty)) { status = 'failed'; o.note = 'An item sold out while you were paying. In a live store this payment would be refunded automatically.'; }
+    else o.items.forEach(i => { sold[`${i.id}:${i.size}`] = (sold[`${i.id}:${i.size}`] || 0) + i.qty; });
+  }
+  o.payment = { ...o.payment, status, ref: o.payment.ref || 'mockpay_' + Math.random().toString(36).slice(2, 10), at: Date.now() };
+  if (status === 'paid') o.status = 'confirmed';
+  if (status === 'paid' || status === 'pending') { S.cart = []; saveCart(); }
+  store.set('gd_sold', sold); saveOrder(o);
+}
+
+async function orderPage(id) {
+  const o = orders().find(x => x.id === id);
+  if (!o) return { title: 'Order not found', node: el(empty('Order not found', 'Test orders are stored only in the browser that placed them.')) };
+  const ps = o.payment.status, m = n => fmt(o.totals.cur, Math.round(n * o.totals.fx));
+  const head = { paid: 'Thank you, your test order is confirmed', pending: 'Your test payment is pending', failed: 'Your test payment did not go through', unpaid: 'Payment not completed' }[ps];
+  const node = el(`<div class="container-xl measure-l py-4 py-lg-5"><p class="testbar"><strong>Test mode.</strong> This is a simulated order. Nothing was charged and no email was sent.</p>
+  <h1>${head}</h1>${o.note ? `<p class="testbar">${esc(o.note)}</p>` : ''}
+  <dl class="co-tot"><dt>Order number</dt><dd>${esc(o.id)}</dd><dt>Payment status</dt><dd><strong>${{ unpaid: 'Not paid', pending: 'Pending', paid: 'Paid (test)', failed: 'Failed' }[ps]}</strong></dd><dt>Order status</dt><dd><strong>${o.status === 'confirmed' ? 'Confirmed' : 'Not confirmed yet'}</strong></dd></dl>
+  <table class="otbl"><tbody>${o.items.map(i => `<tr><td>${esc(i.name)}<br><small class="muted">Size ${i.size}, qty ${i.qty}</small></td><td>${m(i.unit * i.qty)}</td></tr>`).join('')}
+  <tr><td>Subtotal</td><td>${m(o.totals.sub)}</td></tr><tr><td>Shipping</td><td>${o.shippingPending ? 'To be confirmed' : m(o.totals.ship)}</td></tr><tr><td>Tax</td><td>${o.taxPending ? 'To be confirmed' : m(o.totals.tax)}</td></tr>
+  <tr><td><strong>Total (${o.totals.cur}, test)</strong></td><td><strong>${fmt(o.totals.cur, o.totals.charge)}</strong></td></tr></tbody></table>
+  <h2 class="h5 mt-4">${o.delivery === 'pickup' ? 'Store pickup' : 'Delivery address'}</h2><p>${esc(o.customer.name)}<br>${o.delivery === 'pickup' ? 'Collect from our Ahmedabad store' : `${esc(o.address.line)}, ${esc(o.address.city)}, ${esc(o.address.state)} ${esc(o.address.postal)}, ${esc(o.address.country)}`}<br>${esc(o.customer.email)}, ${esc(o.customer.mobile)}</p>
+  <div class="d-flex flex-wrap gap-3 mt-4">
+    ${ps === 'pending' ? '<button type="button" class="btn btn-gd" data-sim="paid">Test: mark payment received</button><button type="button" class="btn btn-ghost" data-sim="failed">Test: mark payment failed</button>' : ''}
+    ${ps === 'failed' || ps === 'unpaid' ? '<button type="button" class="btn btn-gd" id="retry-pay">Try payment again</button>' : ''}
+    <button type="button" class="btn btn-ghost" id="o-wa"><i class="bi bi-whatsapp" aria-hidden="true"></i> Message us about this order</button>
+    <a class="link-gd align-self-center" href="#/orders" data-link>All test orders</a></div></div>`);
+  node.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.sim) { b.disabled = true; await settle(o, b.dataset.sim); render(); }
+    else if (b.id === 'retry-pay') gateway(o);
+    else if (b.id === 'o-wa') openWA(`Hello GULABDAS, I have a question about order ${o.id}. (Test order)`);
+  });
+  return { title: `Order ${o.id}`, desc: 'Your test order at GULABDAS.', node };
+}
+function ordersPage() {
+  const l = orders();
+  const node = el(`<div class="container-xl measure-l py-4 py-lg-5"><h1>Your test orders</h1><p class="testbar">These are simulated orders stored only in this browser.</p>
+  ${l.length ? `<table class="otbl"><tbody>${l.map(o => `<tr><td><a href="#/order/${esc(o.id)}" data-link>${esc(o.id)}</a><br><small class="muted">${new Date(o.at).toLocaleString()}</small></td><td>${{ unpaid: 'Not paid', pending: 'Pending', paid: 'Paid (test)', failed: 'Failed' }[o.payment.status]}</td></tr>`).join('')}</tbody></table><p class="mt-4"><button type="button" class="btn btn-ghost" id="clear-orders">Delete all test orders</button></p>` : '<p>You have no test orders yet.</p>'}</div>`);
+  const b = $('#clear-orders', node); if (b) b.onclick = () => { store.set('gd_orders', []); render(); };
+  return { title: 'Your test orders', node };
+}
+document.addEventListener('submit', e => { if (e.target.id === 'co') { e.preventDefault(); placeOrder(e.target); } });
+$('#gateway').addEventListener('click', async e => {
+  const b = e.target.closest('[data-gw]'); if (!b) return;
+  const o = orders().find(x => x.id === b.dataset.oid); if (!o) return;
+  b.disabled = true; if (b.dataset.gw !== 'cancel') await settle(o, b.dataset.gw);
+  bootstrap.Modal.getInstance('#gateway')?.hide(); go('/order/' + o.id);
+});
+
 /* ---------- cart ---------- */
 const saveCart = () => {
   store.set('gd_cart', S.cart);
@@ -217,7 +363,8 @@ async function renderCart() {
   }).join('');
   foot.innerHTML = `<div class="d-flex justify-content-between mb-2"><span>Subtotal</span><strong>${money(S.sub)}</strong></div>
   <p class="small muted">Shipping and taxes are calculated at checkout. Prices are shown in ${MARKETS[S.country].cur} for reference; the currency charged is confirmed at checkout.</p>
-  <button type="button" class="btn btn-gd w-100" id="cart-wa"><i class="bi bi-whatsapp" aria-hidden="true"></i> Send as WhatsApp enquiry</button>
+  <a class="btn btn-gd w-100 mb-2" href="#/checkout" data-link>Checkout (test payments)</a>
+  <button type="button" class="btn btn-ghost w-100" id="cart-wa"><i class="bi bi-whatsapp" aria-hidden="true"></i> Send as WhatsApp enquiry</button>
   <p class="small muted mt-2 mb-0">An enquiry is not an order: nothing is reserved or paid until GULABDAS confirms.</p>`;
 }
 const cartMessage = () => `Hello GULABDAS, I would like to enquire about these items:\n${S.cart.map((l, i) => `${i + 1}. ${S.items[l.id].name} | Size ${l.size} | Qty ${l.qty} | ${money(S.items[l.id].price * l.qty)}`).join('\n')}\nSubtotal (${MARKETS[S.country].cur}, for reference): ${money(S.sub)}\nCountry: ${S.country}\nThis is an enquiry, not a confirmed order.`;
@@ -258,7 +405,7 @@ document.addEventListener('submit', async e => {
   if (f.id === 'ff') { e.preventDefault(); go(here().path + '?' + qs({ ...Object.fromEntries(new FormData(f)), flag: new URLSearchParams(here().search).get('flag') })); }
   else if (f.id === 'news') {
     e.preventDefault(); const out = $('.nmsg', f), btn = $('button', f); btn.disabled = true;
-    try { await api('/newsletter', { method: 'POST', body: JSON.stringify({ email: f.email.value.trim(), consent: f.consent.checked }) }); f.reset(); out.textContent = 'Thank you. You are subscribed.'; }
+    try { await api('/newsletter', { method: 'POST', body: JSON.stringify({ email: f.email.value.trim(), consent: f.consent.checked }) }); f.reset(); out.textContent = window.GD_FIXTURE ? 'Thank you. (Demo only: no email service is connected yet, so nothing was saved.)' : 'Thank you. You are subscribed.'; }
     catch { out.textContent = 'We couldn\u2019t subscribe you just now. Please try again.'; }
     btn.disabled = false;
   }
@@ -275,11 +422,11 @@ $('#sizeguide').addEventListener('show.bs.modal', async () => {
 
 function footer() {
   const c = S.cfg, st = c.store || {};
-  $('#footer').innerHTML = `<div class="container-xl"><div class="row g-4"><div class="col-lg-4"><p class="brand mb-2">GULABDAS</p><p class="muted">Heritage Indian ethnic wear for children, from Ahmedabad.</p></div>
+  $('#footer').innerHTML = `<div class="container-xl"><div class="row g-4"><div class="col-lg-3"><p class="brand mb-2">GULABDAS</p><p class="muted">Heritage Indian ethnic wear for children, from Ahmedabad.</p></div>
   <div class="col-6 col-lg-2"><h2>Shop</h2><ul class="flist"><li><a href="#/boys" data-link>Boys</a></li><li><a href="#/girls" data-link>Girls</a></li><li><a href="#/shop?flag=new" data-link>New arrivals</a></li><li><a href="#/shop?flag=best" data-link>Bestsellers</a></li><li><a href="#/our-story" data-link>Our story</a></li></ul></div>
   <div class="col-6 col-lg-3"><h2>Visit and contact</h2><address>${st.address ? esc(st.address) : 'Store address to be added'}${st.phone ? `<br>${esc(st.phone)}` : ''}${st.email ? `<br><a href="mailto:${esc(st.email)}">${esc(st.email)}</a>` : ''}</address></div>
-  <div class="col-lg-3"><h2>Connect</h2><ul class="flist"><li><a href="#" data-wa>WhatsApp</a></li>${Object.entries(c.social || {}).filter(([, u]) => /^https?:\/\//.test(u)).map(([k, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(k[0].toUpperCase() + k.slice(1))}</a></li>`).join('')}</ul></div></div>
-  <p class="legal">\u00a9 ${new Date().getFullYear()} GULABDAS. All rights reserved.</p></div>`;
+  <div class="col-6 col-lg-2"><h2>Connect</h2><ul class="flist"><li><a href="#" data-wa>WhatsApp</a></li>${Object.entries(c.social || {}).filter(([, u]) => /^https?:\/\//.test(u)).map(([k, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(k[0].toUpperCase() + k.slice(1))}</a></li>`).join('')}</ul></div><div class="col-6 col-lg-2"><h2>Legal</h2><ul class="flist">${LEGAL_DOCS.map(([k, t]) => `<li><a href="#/legal/${k}" data-link>${t}</a></li>`).join('')}<li><a href="#/orders" data-link>Your test orders</a></li></ul></div></div>
+  <p class="legal">\u00a9 ${new Date().getFullYear()} GULABDAS. All rights reserved. Payments on this site are in test mode.</p></div>`;
 }
 async function boot() {
   try { [S.cfg, S.tax] = await Promise.all([api('/settings'), api('/taxonomy')]); }

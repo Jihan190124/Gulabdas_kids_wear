@@ -66,8 +66,66 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
+<div class="modal fade" id="gateway" tabindex="-1" aria-labelledby="gwTitle" aria-hidden="true" data-bs-backdrop="static"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+  <div class="modal-header"><h2 class="modal-title h4" id="gwTitle">Test payment gateway</h2></div>
+  <div class="modal-body" id="gw-body"></div>
+</div></div></div>
+
+<template id="tpl-legal">
+<article class="doc" data-doc="privacy" data-title="Privacy policy"><p class="draftnote"><strong>Draft template, not legal advice.</strong> Fill every highlighted field and have a qualified lawyer review all legal pages before launch.</p><h1>Privacy policy</h1>
+<p>Effective from <mark class="fill" data-cfg="effectiveDate">[date]</mark>. This policy explains how <mark class="fill" data-cfg="legalName">[Legal business name]</mark>, <mark class="fill" data-cfg="address">[registered address]</mark> (&ldquo;GULABDAS&rdquo;, &ldquo;we&rdquo;) handles your personal data. Contact: <mark class="fill" data-cfg="email">[email address]</mark>.</p>
+<h2>What we collect</h2>
+<ul><li><strong>Orders:</strong> your name, email, mobile number, delivery address and what you ordered.</li>
+<li><strong>Enquiries:</strong> if you message us on WhatsApp we see your number and what you send. WhatsApp handles that under its own terms.</li>
+<li><strong>Emails:</strong> your email address and the time you agreed, if you join our mailing list. <mark class="fill">[Delete this line until a newsletter service is connected.]</mark></li>
+<li><strong>On your device:</strong> your cart, currency choice and any test orders are kept in your browser&rsquo;s local storage so the site works. We do not use advertising or tracking cookies, or analytics.</li></ul>
+<h2>Why we use it</h2><p>To process and deliver orders, take payment, answer questions, keep tax and accounting records, prevent fraud and, only if you opt in, send marketing emails. You can withdraw consent at any time.</p>
+<h2>Who else sees it</h2><p>We do not sell your data. We share what is needed with payment providers (<mark class="fill" data-cfg="paymentProvider">[provider name]</mark>, once live payments are enabled), delivery partners and professional advisers. Our pages load fonts from Google Fonts and Bootstrap from jsDelivr, so those services receive your IP address and browser details when you visit. Some providers process data outside India.</p>
+<h2>How long we keep it</h2><p>Order records for <mark class="fill" data-cfg="retention">[period, for example as required by tax law]</mark>; email subscriptions until you unsubscribe.</p>
+<h2>Your rights</h2><p>You can ask to access, correct or delete your personal data, withdraw consent, or make a complaint, by writing to the contact above. We handle personal data in line with Indian law, including the Digital Personal Data Protection Act, 2023 and the Information Technology Act, 2000. If you live in the USA or Canada you may have further rights under local law; tell us and we will honour them where they apply. For grievances see <a href="#/legal/contact" data-link>Contact and grievances</a>.</p>
+<h2>Children</h2><p>Our shop is for adults buying clothes for children. We do not knowingly collect personal data from children.</p>
+<h2>Security and changes</h2><p>See our <a href="#/legal/security" data-link>security page</a>. We will post any changes here and update the date above.</p></article>
+<article class="doc" data-doc="terms" data-title="Terms and conditions"><p class="draftnote"><strong>Draft template, not legal advice.</strong> Fill every highlighted field and have a qualified lawyer review all legal pages before launch.</p><h1>Terms and conditions</h1>
+<p>Effective from <mark class="fill" data-cfg="effectiveDate">[date]</mark>. This website is run by <mark class="fill" data-cfg="legalName">[Legal business name]</mark>, <mark class="fill" data-cfg="address">[registered address]</mark>. By using it or placing an order you agree to these terms.</p>
+<h2>Products</h2><p>We describe and photograph our clothing as accurately as we can. Colours can look different on different screens. Please check the size guide before ordering.</p>
+<h2>Prices and currency</h2><p>Prices are set in Indian rupees. USD and CAD amounts are shown for reference at our configured exchange rate; the currency you are charged in is shown at checkout. Shipping, taxes and any import duties are shown or confirmed before you pay. If we find a pricing error we may correct it and offer you the choice to continue or cancel.</p>
+<h2>Orders</h2><p>Placing an order is an offer to buy. We accept it by confirming it after your payment is verified. We may decline or cancel an order, for example because of a pricing or stock error, and will refund anything you paid. A WhatsApp enquiry is not an order, and nothing is reserved until we confirm it.</p>
+<h2>Payment</h2><p>Payments are handled by third-party payment providers. While the site shows &ldquo;test mode&rdquo;, payments are simulated, orders are not real and nothing is charged.</p>
+<h2>Delivery, returns and refunds</h2><p>See <a href="#/legal/shipping" data-link>Shipping and delivery</a> and <a href="#/legal/returns" data-link>Returns, refunds and cancellation</a>. They form part of these terms.</p>
+<h2>International orders</h2><p>If you order from outside India you are responsible for import duties, taxes and customs rules in your country unless we say otherwise at checkout.</p>
+<h2>Our content</h2><p>The text, images and design of this site belong to us or our licensors. Please do not copy them without permission.</p>
+<h2>Liability</h2><p>Nothing in these terms limits any right you have under consumer law. Otherwise, to the extent the law allows, we are not liable for indirect or consequential losses.</p>
+<h2>Governing law</h2><p>These terms are governed by the laws of India. Courts at <mark class="fill" data-cfg="jurisdiction">[city and state]</mark> have jurisdiction, without affecting any right you have to bring a claim where you live.</p>
+<h2>Changes and contact</h2><p>We may update these terms; the version on this page when you order applies to that order. Questions: see <a href="#/legal/contact" data-link>Contact and grievances</a>.</p></article>
+<article class="doc" data-doc="shipping" data-title="Shipping and delivery"><p class="draftnote"><strong>Draft template, not legal advice.</strong> Fill every highlighted field and have a qualified lawyer review all legal pages before launch.</p><h1>Shipping and delivery</h1>
+<p>We are setting up delivery for India, the USA and Canada. Availability, charges and timing for your address are confirmed by our team before any live payment. Nothing on this site is a delivery guarantee.</p>
+<h2>Charges and timing</h2><p>Shipping charges appear at checkout once they have been set; until then they show as &ldquo;to be confirmed&rdquo;. Typical delivery time: <mark class="fill" data-cfg="deliveryDays">[number of days, to be confirmed]</mark>. Delays can happen because of couriers, weather, festivals or customs.</p>
+<h2>Tracking</h2><p>When your parcel is dispatched we will send tracking details if the courier provides them.</p>
+<h2>International orders</h2><p>Customs duties, import taxes and clearance fees may apply and are the recipient&rsquo;s responsibility unless stated at checkout. <mark class="fill" data-cfg="">[Business to confirm who pays duties and taxes on international orders]</mark></p>
+<h2>Store pickup</h2><p>Collection from our Ahmedabad store is available for orders in India when you choose it at checkout. We will tell you when your order is ready.</p>
+<h2>Your address</h2><p>Please check your address and phone number carefully. We cannot be responsible for parcels sent to an address that was entered incorrectly.</p></article>
+<article class="doc" data-doc="returns" data-title="Returns, refunds and cancellation"><p class="draftnote"><strong>Draft template, not legal advice.</strong> Fill every highlighted field and have a qualified lawyer review all legal pages before launch.</p><h1>Returns, refunds and cancellation</h1>
+<h2>Returns and exchanges</h2><p>You can ask to return or exchange an item within <mark class="fill" data-cfg="returnDays">[number]</mark> days of delivery if it is unworn, unwashed, with tags attached and in its original packaging. <mark class="fill" data-cfg="">[Business to confirm: items that cannot be returned, for example altered or made-to-measure pieces]</mark> Contact us first so we can arrange the return.</p>
+<h2>Wrong or damaged items</h2><p>If your order arrives damaged, faulty or not as ordered, please contact us within <mark class="fill" data-cfg="returnDays">[number]</mark> days with photos and your order number. We will replace the item or refund you.</p>
+<h2>Cancellation</h2><p>You can cancel an order before it is dispatched by contacting us with your order number. Once it has been dispatched, the returns process applies.</p>
+<h2>Refunds</h2><p>Refunds go back to the original payment method within <mark class="fill" data-cfg="refundDays">[number]</mark> business days after we receive and check the returned item, or after we confirm a cancellation. <mark class="fill" data-cfg="">[Business to confirm: who pays return shipping, especially for international orders]</mark></p>
+<h2>Your legal rights</h2><p>This policy does not limit any right you have under consumer law.</p>
+<p>To start a return, see <a href="#/legal/contact" data-link>Contact and grievances</a>.</p></article>
+<article class="doc" data-doc="security" data-title="Security"><p class="draftnote"><strong>Draft template, not legal advice.</strong> Fill every highlighted field and have a qualified lawyer review all legal pages before launch.</p><h1>Security</h1>
+<h2>What this site stores</h2><p>There are no customer accounts or passwords on this site. Your cart, currency choice and test orders stay in your browser on your own device. In test mode we collect no card or bank details at all.</p>
+<h2>Payments</h2><p>When live payments are switched on, payment details will be entered only on the payment provider&rsquo;s secure page, never on GULABDAS pages, so we never see or store your card number.</p>
+<h2>Staying safe</h2><ul><li>We will never ask for your card number, PIN or OTP on WhatsApp, email or by phone.</li><li>Check the address bar shows our real website address and a padlock before you enter any details.</li><li>Be careful of messages offering unusual discounts or asking you to pay into a personal account.</li></ul>
+<h2>How the site is built</h2><p>Bootstrap&rsquo;s script and stylesheet are loaded with integrity checks, and pages are served over HTTPS where our host provides it.</p>
+<h2>Report a problem</h2><p>If you think you have found a security problem or a fake version of our site, please email <mark class="fill" data-cfg="email">[security contact email]</mark>. We will look at every report.</p></article>
+<article class="doc" data-doc="contact" data-title="Contact and grievances"><p class="draftnote"><strong>Draft template, not legal advice.</strong> Fill every highlighted field and have a qualified lawyer review all legal pages before launch.</p><h1>Contact and grievances</h1>
+<h2>Seller details</h2><dl class="co-tot"><dt>Business name</dt><dd><mark class="fill" data-cfg="legalName">[Legal business name]</mark></dd><dt>Address</dt><dd><mark class="fill" data-cfg="address">[registered address]</mark></dd><dt>Email</dt><dd><mark class="fill" data-cfg="email">[email address]</mark></dd><dt>Phone</dt><dd><mark class="fill" data-cfg="phone">[phone number]</mark></dd><dt>GST number</dt><dd><mark class="fill" data-cfg="gstin">[GSTIN, if registered]</mark></dd></dl>
+<h2>Grievance officer</h2><dl class="co-tot"><dt>Name</dt><dd><mark class="fill" data-cfg="grievanceName">[name]</mark></dd><dt>Email</dt><dd><mark class="fill" data-cfg="grievanceEmail">[email address]</mark></dd><dt>Phone</dt><dd><mark class="fill" data-cfg="grievancePhone">[phone number]</mark></dd></dl>
+<p>If you have a complaint about an order, a product or how we handle your data, write to the grievance officer. We aim to acknowledge complaints within 48 hours and resolve them within one month. <mark class="fill" data-cfg="">[Business to confirm these times with your lawyer]</mark></p>
+<p>You can also reach us on WhatsApp using the link in the footer of every page.</p></article>
+</template>
+
 <template id="tpl-home">
-  <section class="hero"><div class="container-xl"><div class="row align-items-center g-4 g-lg-5">
+  <section class="hero"><div class="container-xl"><div class="row align-items-center g-4">
     <div class="col-lg-5 order-2 order-lg-1">
       <h1>Dressed for every celebration</h1>
       <p class="lead my-4">Kurta pajamas, chaniya cholis, sherwanis and festive wear for little ones, from an Ahmedabad name families have trusted for around sixty years.</p>

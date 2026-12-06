@@ -26,7 +26,11 @@ const notFound = () => { throw new Error('API 404'); };
 
 function handle(method, rawPath) {
   const u = new URL(rawPath, 'http://sample.local'), q = u.searchParams, p = u.pathname, g = k => q.get(k);
-  if (p === '/settings') return { whatsapp: '910000000000' /* PLACEHOLDER */, rates: { INR: 1, USD: 0.012, CAD: 0.016 } /* PLACEHOLDER rates */, store: {}, craftsmanship: [], banners: [{ image: 'images/hero.svg', alt: 'Children dressed in festive Indian ethnic wear: sherwani, lehenga and kurta' }], social: {}, heritage: { image: 'images/story.svg' } };
+  if (p === '/settings') return { whatsapp: '910000000000' /* PLACEHOLDER */, rates: { INR: 1, USD: 0.012, CAD: 0.016 } /* PLACEHOLDER rates */, store: {}, craftsmanship: [], banners: [{ image: 'images/hero.svg', alt: 'Children dressed in festive Indian ethnic wear: sherwani, lehenga and kurta' }], social: {}, heritage: { image: 'images/story.svg' },
+    /* PLACEHOLDERS: shipping is INR paise and taxPercent a percentage, per country code (IN, US, CA). null means "to be confirmed" and adds nothing at checkout. */
+    shipping: null, taxPercent: null,
+    /* FILL IN: these replace the highlighted fields on the legal pages. Set reviewed: true once a lawyer has approved the pages. */
+    legal: { legalName: '', address: '', email: '', phone: '', gstin: '', grievanceName: '', grievanceEmail: '', grievancePhone: '', effectiveDate: '', jurisdiction: '', returnDays: '', refundDays: '', deliveryDays: '', retention: '', paymentProvider: '', reviewed: false } };
   if (p === '/taxonomy') return { categories, collections };
   if (p === '/testimonials') return [];
   if (p === '/size-guide') return { columns: [], rows: [] };
