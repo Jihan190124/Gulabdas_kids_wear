@@ -1,5 +1,5 @@
 /* GULABDAS storefront. Static site, no server. One file by design; sections: util, products, router, views, legal/checkout/mock payments, cart, wiring.
-   Store data comes from fixture-api.js. The cart stores only ids, sizes and quantities; test orders and test stock sales live in this browser. */
+   Store data comes from Firebase (firebase-api.js) when firebase-config.js is filled in, otherwise from fixture-api.js. The cart stores only ids, sizes and quantities; test orders and test stock sales live in this browser. */
 (() => {
 'use strict';
 
@@ -25,6 +25,7 @@ const here = () => { const h = location.hash.replace(/^#/, ''); const i = h.inde
 const rate = () => S.cfg.rates?.[MARKETS[S.country].cur] ?? 1;
 const money = minor => { const m = MARKETS[S.country]; return new Intl.NumberFormat(m.loc, { style: 'currency', currency: m.cur, maximumFractionDigits: m.cur === 'INR' ? 0 : 2 }).format(minor / 100 * rate()); };
 const api = async (path, opts = {}) => {
+  if (window.GD_API) return window.GD_API(path, opts);            // live Firebase data (firebase-api.js), when configured
   if (window.GD_FIXTURE) return window.GD_FIXTURE(path, opts);   // runs straight from the file, no server
   const r = await fetch('/api' + path, { ...opts, headers: { Accept: 'application/json', ...(opts.body ? { 'Content-Type': 'application/json' } : {}) } });
   if (!r.ok) throw new Error('API ' + r.status);
@@ -36,7 +37,7 @@ const openWA = text => { const n = String(S.cfg.whatsapp || '').replace(/\D/g, '
 const hideLayers = () => $$('.offcanvas.show').forEach(o => bootstrap.Offcanvas.getInstance(o)?.hide());
 
 /* ---------- products ---------- */
-const sold = store.get('gd_sold', {});   // test-mode sales in this browser: { 'productId:size': qty }
+const sold = window.GD_API ? {} : store.get('gd_sold', {});   // test-mode sales in this browser: { 'productId:size': qty }
 const stockOf = (p, size) => Math.max(0, (p.sizes?.find(s => s.size === size)?.stock ?? 0) - (sold[`${p.id}:${size}`] || 0));
 const totalStock = p => (p.sizes || []).reduce((a, s) => a + stockOf(p, s.size), 0);
 const stockLabel = n => n <= 0 ? 'Sold out' : n <= 3 ? `Only ${n} left` : 'In stock';
@@ -55,6 +56,7 @@ const setMeta = (title, desc) => {
 const loading = () => { view.innerHTML = '<div class="container-xl py-5" aria-busy="true"><div class="sk sk-h"></div><div class="row g-3 mt-3">' + '<div class="col-6 col-md-4 col-lg-3"><div class="sk sk-img"></div></div>'.repeat(4) + '</div></div>'; };
 const empty = (t, d) => `<div class="state"><h1 class="h2">${t}</h1><p>${d}</p><a class="btn btn-ghost" href="#/shop" data-link>Browse all pieces</a></div>`;
 const fail = retry => { view.innerHTML = '<div class="state"><h1 class="h2">This page didn\u2019t load</h1><p>Check your connection, then try again.</p><button class="btn btn-gd" id="retry">Try again</button></div>'; $('#retry').onclick = retry; };
+const accountOff = () => ({ title: 'Account', node: el(empty('Accounts are not switched on yet', 'Sign in is available once the live store is connected.')) });
 const routes = [
   [/^\/$/, () => home()],
   [/^\/shop\/?$/, () => shop({})],
@@ -65,17 +67,20 @@ const routes = [
   [/^\/checkout\/?$/, () => checkout()],
   [/^\/order\/([\w-]+)\/?$/, m => orderPage(m[1])],
   [/^\/orders\/?$/, () => ordersPage()],
+  [/^\/login\/?$/, () => window.GD_ACCOUNT ? GD_ACCOUNT.loginView() : accountOff()],
+  [/^\/account\/?$/, () => window.GD_ACCOUNT ? GD_ACCOUNT.accountView() : accountOff()],
   [/^\/legal\/([\w-]+)\/?$/, m => legal(m[1])]
 ];
-let navId = 0;
+let navId = 0, live = null;   // live: refreshes the open product page when an administrator changes price or stock
+addEventListener('gd:catalog', () => { if (live) live(); });
 async function render() {
-  const id = ++navId, path = here().path;
+  const id = ++navId, path = here().path; live = null;
   $$('.navbar .nav-link[href]').forEach(a => a.getAttribute('href') === '#' + path ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   loading();
   const hit = routes.map(([re, fn]) => [re.exec(path), fn]).find(([m]) => m);
   let res;
   try { res = hit ? await hit[1](hit[0]) : { title: 'Page not found', node: el(empty('Page not found', 'The page you were looking for doesn\u2019t exist.')) }; }
-  catch (e) { if (id === navId) fail(render); return; }
+  catch (e) { console.error(e); if (id === navId) fail(render); return; }
   if (id !== navId) return;
   setMeta(res.title, res.desc);
   view.replaceChildren(res.node);
@@ -175,6 +180,15 @@ async function product(slug) {
     else if (b.id === 'add') { if (size == null) { stockEl.textContent = 'Please choose a size first.'; return toast('Please choose a size first.'); } addToCart(p.id, size, qty); }
     else if (b.id === 'wa') openWA(`Hello GULABDAS, I would like to enquire about ${p.name}${size != null ? ` in size ${size}` : ''}. This is an enquiry, not an order.`);
   });
+  live = async () => {
+    const f = (await api('/products?ids=' + p.id).catch(() => ({ items: [] }))).items[0]; if (!f) return;
+    p.sizes = f.sizes; p.price = f.price; p.originalPrice = f.originalPrice;
+    $$('.size', node).forEach(b => { b.disabled = stockOf(p, +b.dataset.size) <= 0; });
+    if (size != null && stockOf(p, size) <= 0) { size = null; $$('.size', node).forEach(x => x.setAttribute('aria-pressed', 'false')); stockEl.textContent = 'That size has just sold out. Please choose another.'; }
+    else if (size != null) stockEl.textContent = `Size ${size}: ${stockLabel(stockOf(p, size))}`;
+    setQty(qty);
+    $('.price.lg', node).innerHTML = `${money(p.price)}${p.originalPrice > p.price ? ` <s class="was">${money(p.originalPrice)}</s>` : ''}`;
+  };
   return { title: p.name, desc: String(p.description || '').slice(0, 155), node };
 }
 
@@ -210,9 +224,11 @@ async function checkout() {
   S.cart = S.cart.filter(l => S.items[l.id] && stockOf(S.items[l.id], l.size) >= l.qty); saveCart();
   if (!S.cart.length) return { title: 'Checkout', node: el(empty('Those items just sold out', 'Please choose something else.')) };
   const c = S.country, t = totals(S.cart), pend = k => S.cfg[k]?.[c] == null;
-  const f = (id, label, attrs = '') => `<label class="flabel" for="co-${id}">${label}</label><input class="form-control" id="co-${id}" name="${id}" required ${attrs}>`;
+  const acct = window.GD_ACCOUNT ? await GD_ACCOUNT.checkoutDefaults(c).catch(() => null) : null;   // signed-in customers: saved details
+  const f = (id, label, attrs = '') => `<label class="flabel" for="co-${id}">${label}</label><input class="form-control" id="co-${id}" name="${id}" value="${esc(acct?.[id] || '')}" required ${attrs}>`;
   const node = el(`<div class="container-xl py-4 py-lg-5"><h1>Checkout</h1>
   <p class="testbar"><strong>Test mode.</strong> Payments on this site are simulated: no money moves and no card or bank details are collected.</p>
+  ${window.GD_ACCOUNT && !acct ? '<p class="small">Have an account? <a href="#/login?next=checkout" data-link>Sign in</a> to fill this in for you and track your order.</p>' : ''}
   <form id="co" class="row g-4" novalidate>
     <div class="col-lg-7"><h2 class="h4">Your details</h2>
       ${f('name', 'Full name', 'autocomplete="name"')}${f('email', 'Email', 'type="email" autocomplete="email"')}${f('mobile', 'Mobile number', 'type="tel" autocomplete="tel" inputmode="tel"')}
@@ -229,12 +245,13 @@ async function checkout() {
       <p class="small muted">You would be charged <strong>${fmt(t.cur, t.charge)}</strong> (test). Prices are converted from INR at the store\u2019s configured rate. Anything marked \u201cto be confirmed\u201d is not included yet; our team confirms it before any live payment.</p>
       <div class="form-check"><input class="form-check-input" type="checkbox" id="co-terms" name="terms" required><label class="form-check-label small" for="co-terms">I agree to the <a href="#/legal/terms" target="_blank" rel="noopener">terms and conditions</a>, <a href="#/legal/privacy" target="_blank" rel="noopener">privacy policy</a> and <a href="#/legal/returns" target="_blank" rel="noopener">returns policy</a>.</label></div>
       <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="co-test" name="test" required><label class="form-check-label small" for="co-test">I understand this is a test payment and nothing will be charged.</label></div>
+      ${acct ? `<div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="co-save" name="save"${acct.hasAddress ? '' : ' checked'}><label class="form-check-label small" for="co-save">Save these details to my account</label></div>` : ''}
       <div id="co-err" class="small mt-3" role="alert" tabindex="-1"></div>
       <button class="btn btn-gd w-100 mt-3">Place order and pay (test)</button></div></div></form></div>`);
   return { title: 'Checkout', desc: 'Checkout (test mode) at GULABDAS.', node };
 }
 
-function placeOrder(form) {
+async function placeOrder(form) {
   const d = Object.fromEntries(new FormData(form)), c = S.country, errs = [], v = k => String(d[k] || '').trim();
   if (v('name').length < 2) errs.push('Enter your full name.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) errs.push('Enter a valid email address.');
@@ -255,7 +272,17 @@ function placeOrder(form) {
     delivery: d.delivery === 'pickup' && c === 'IN' ? 'pickup' : 'standard',
     items: S.cart.map(l => ({ id: l.id, size: l.size, qty: l.qty, name: S.items[l.id].name, unit: S.items[l.id].price })),
     totals: t, shippingPending: S.cfg.shipping?.[c] == null, taxPending: S.cfg.taxPercent?.[c] == null, payment: { provider: 'mock', status: 'unpaid' } };
-  saveOrder(o); gateway(o);
+  if (!window.GD_API) { saveOrder(o); gateway(o); return; }
+  /* Firebase: prices and stock are re-checked against the live catalog, and the database rules enforce them when the order is saved */
+  const btn = $('.co-sum .btn-gd'); btn.disabled = true;
+  try {
+    const r = await api('/orders', { method: 'POST', body: JSON.stringify({ country: c, customer: o.customer, delivery: o.delivery,
+      address: { line: o.address.line, city: o.address.city, state: o.address.state, postal: o.address.postal },
+      items: S.cart.map(l => ({ id: l.id, size: l.size, qty: l.qty })) }) });
+    saveOrder(r.order); gateway(r.order);
+    if (d.save && window.GD_ACCOUNT) GD_ACCOUNT.saveFromCheckout(v, c);
+  } catch (e) { box.textContent = e.message || 'We couldn\u2019t place your order. Please try again.'; box.focus(); }
+  btn.disabled = false;
 }
 
 /* The mock gateway: three buttons instead of card fields, so nobody can type real card details into a test page.
@@ -268,6 +295,12 @@ function gateway(o) {
 }
 async function settle(o, status) {
   if (o.payment.status === 'paid') return;                   // idempotent: a payment is only applied once
+  if (window.GD_API) {                                       // Firebase: the payment outcome is recorded and stock is deducted in transactions
+    const r = (await api('/orders/settle', { method: 'POST', body: JSON.stringify({ orderId: o.id, status, items: o.items }) })).order;
+    delete o.note; Object.assign(o, r);
+    if (o.payment.status === 'paid' || o.payment.status === 'pending') { S.cart = []; saveCart(); }
+    saveOrder(o); return;
+  }
   if (status === 'paid') {
     const by = Object.fromEntries((await api('/products?ids=' + o.items.map(i => i.id).join(','))).items.map(p => [p.id, p]));
     if (o.items.some(i => !by[i.id] || stockOf(by[i.id], i.size) < i.qty)) { status = 'failed'; o.note = 'An item sold out while you were paying. In a live store this payment would be refunded automatically.'; }
@@ -280,13 +313,14 @@ async function settle(o, status) {
 }
 
 async function orderPage(id) {
-  const o = orders().find(x => x.id === id);
+  let o = orders().find(x => x.id === id);
+  if (window.GD_AUTH) { await GD_AUTH.ready; if (GD_AUTH.user) { const s = await GD_AUTH.order(id); if (s) o = s; } }   // signed in: the account's own copy, with the latest status and tracking
   if (!o) return { title: 'Order not found', node: el(empty('Order not found', 'Test orders are stored only in the browser that placed them.')) };
   const ps = o.payment.status, m = n => fmt(o.totals.cur, Math.round(n * o.totals.fx));
   const head = { paid: 'Thank you, your test order is confirmed', pending: 'Your test payment is pending', failed: 'Your test payment did not go through', unpaid: 'Payment not completed' }[ps];
   const node = el(`<div class="container-xl measure-l py-4 py-lg-5"><p class="testbar"><strong>Test mode.</strong> This is a simulated order. Nothing was charged and no email was sent.</p>
   <h1>${head}</h1>${o.note ? `<p class="testbar">${esc(o.note)}</p>` : ''}
-  <dl class="co-tot"><dt>Order number</dt><dd>${esc(o.id)}</dd><dt>Payment status</dt><dd><strong>${{ unpaid: 'Not paid', pending: 'Pending', paid: 'Paid (test)', failed: 'Failed' }[ps]}</strong></dd><dt>Order status</dt><dd><strong>${o.status === 'confirmed' ? 'Confirmed' : 'Not confirmed yet'}</strong></dd></dl>
+  <dl class="co-tot"><dt>Order number</dt><dd>${esc(o.id)}</dd><dt>Payment status</dt><dd><strong>${{ unpaid: 'Not paid', pending: 'Pending', paid: 'Paid (test)', failed: 'Failed' }[ps]}</strong></dd><dt>Order status</dt><dd><strong>${{ confirmed: 'Confirmed', processing: 'Being prepared', shipped: 'Shipped', delivered: 'Delivered', cancelled: 'Cancelled' }[o.status] || 'Not confirmed yet'}</strong></dd>${o.shipping && (o.shipping.carrier || o.shipping.trackingNumber) ? `<dt>Courier</dt><dd>${esc(o.shipping.carrier || '')}</dd><dt>Tracking</dt><dd>${o.shipping.trackingUrl ? `<a href="${esc(o.shipping.trackingUrl)}" target="_blank" rel="noopener">${esc(o.shipping.trackingNumber || 'Track your parcel')}</a>` : esc(o.shipping.trackingNumber || '')}</dd>` : ''}</dl>
   <table class="otbl"><tbody>${o.items.map(i => `<tr><td>${esc(i.name)}<br><small class="muted">Size ${i.size}, qty ${i.qty}</small></td><td>${m(i.unit * i.qty)}</td></tr>`).join('')}
   <tr><td>Subtotal</td><td>${m(o.totals.sub)}</td></tr><tr><td>Shipping</td><td>${o.shippingPending ? 'To be confirmed' : m(o.totals.ship)}</td></tr><tr><td>Tax</td><td>${o.taxPending ? 'To be confirmed' : m(o.totals.tax)}</td></tr>
   <tr><td><strong>Total (${o.totals.cur}, test)</strong></td><td><strong>${fmt(o.totals.cur, o.totals.charge)}</strong></td></tr></tbody></table>
@@ -298,7 +332,7 @@ async function orderPage(id) {
     <a class="link-gd align-self-center" href="#/orders" data-link>All test orders</a></div></div>`);
   node.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.sim) { b.disabled = true; await settle(o, b.dataset.sim); render(); }
+    if (b.dataset.sim) { b.disabled = true; try { await settle(o, b.dataset.sim); render(); } catch (err) { b.disabled = false; toast(err.message || 'Couldn\u2019t update the payment. Please try again.'); } }
     else if (b.id === 'retry-pay') gateway(o);
     else if (b.id === 'o-wa') openWA(`Hello GULABDAS, I have a question about order ${o.id}. (Test order)`);
   });
@@ -306,7 +340,7 @@ async function orderPage(id) {
 }
 function ordersPage() {
   const l = orders();
-  const node = el(`<div class="container-xl measure-l py-4 py-lg-5"><h1>Your test orders</h1><p class="testbar">These are simulated orders stored only in this browser.</p>
+  const node = el(`<div class="container-xl measure-l py-4 py-lg-5"><h1>Your test orders</h1><p class="testbar">${window.GD_API ? 'These are simulated orders. They are listed here from this browser, and the store team receives them too.' : 'These are simulated orders stored only in this browser.'}</p>
   ${l.length ? `<table class="otbl"><tbody>${l.map(o => `<tr><td><a href="#/order/${esc(o.id)}" data-link>${esc(o.id)}</a><br><small class="muted">${new Date(o.at).toLocaleString()}</small></td><td>${{ unpaid: 'Not paid', pending: 'Pending', paid: 'Paid (test)', failed: 'Failed' }[o.payment.status]}</td></tr>`).join('')}</tbody></table><p class="mt-4"><button type="button" class="btn btn-ghost" id="clear-orders">Delete all test orders</button></p>` : '<p>You have no test orders yet.</p>'}</div>`);
   const b = $('#clear-orders', node); if (b) b.onclick = () => { store.set('gd_orders', []); render(); };
   return { title: 'Your test orders', node };
@@ -315,7 +349,8 @@ document.addEventListener('submit', e => { if (e.target.id === 'co') { e.prevent
 $('#gateway').addEventListener('click', async e => {
   const b = e.target.closest('[data-gw]'); if (!b) return;
   const o = orders().find(x => x.id === b.dataset.oid); if (!o) return;
-  b.disabled = true; if (b.dataset.gw !== 'cancel') await settle(o, b.dataset.gw);
+  b.disabled = true;
+  if (b.dataset.gw !== 'cancel') { try { await settle(o, b.dataset.gw); } catch (err) { b.disabled = false; return toast(err.message || 'Couldn\u2019t reach the payment service. Please try again.'); } }
   bootstrap.Modal.getInstance('#gateway')?.hide(); go('/order/' + o.id);
 });
 
@@ -423,10 +458,24 @@ $('#sizeguide').addEventListener('show.bs.modal', async () => {
 function footer() {
   const c = S.cfg, st = c.store || {};
   $('#footer').innerHTML = `<div class="container-xl"><div class="row g-4"><div class="col-lg-3"><p class="brand mb-2">GULABDAS</p><p class="muted">Heritage Indian ethnic wear for children, from Ahmedabad.</p></div>
-  <div class="col-6 col-lg-2"><h2>Shop</h2><ul class="flist"><li><a href="#/boys" data-link>Boys</a></li><li><a href="#/girls" data-link>Girls</a></li><li><a href="#/shop?flag=new" data-link>New arrivals</a></li><li><a href="#/shop?flag=best" data-link>Bestsellers</a></li><li><a href="#/our-story" data-link>Our story</a></li></ul></div>
-  <div class="col-6 col-lg-3"><h2>Visit and contact</h2><address>${st.address ? esc(st.address) : 'Store address to be added'}${st.phone ? `<br>${esc(st.phone)}` : ''}${st.email ? `<br><a href="mailto:${esc(st.email)}">${esc(st.email)}</a>` : ''}</address></div>
-  <div class="col-6 col-lg-2"><h2>Connect</h2><ul class="flist"><li><a href="#" data-wa>WhatsApp</a></li>${Object.entries(c.social || {}).filter(([, u]) => /^https?:\/\//.test(u)).map(([k, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(k[0].toUpperCase() + k.slice(1))}</a></li>`).join('')}</ul></div><div class="col-6 col-lg-2"><h2>Legal</h2><ul class="flist">${LEGAL_DOCS.map(([k, t]) => `<li><a href="#/legal/${k}" data-link>${t}</a></li>`).join('')}<li><a href="#/orders" data-link>Your test orders</a></li></ul></div></div>
+  <div class="col-12 col-md-6 col-lg-2"><details class="fcol"><summary><h2>Shop</h2></summary><ul class="flist"><li><a href="#/boys" data-link>Boys</a></li><li><a href="#/girls" data-link>Girls</a></li><li><a href="#/shop?flag=new" data-link>New arrivals</a></li><li><a href="#/shop?flag=best" data-link>Bestsellers</a></li><li><a href="#/our-story" data-link>Our story</a></li></ul></details></div>
+  <div class="col-12 col-md-6 col-lg-3"><details class="fcol"><summary><h2>Visit and contact</h2></summary><address>${st.address ? esc(st.address) : 'Store address to be added'}${st.phone ? `<br>${esc(st.phone)}` : ''}${st.email ? `<br><a href="mailto:${esc(st.email)}">${esc(st.email)}</a>` : ''}</address></details></div>
+  <div class="col-12 col-md-6 col-lg-2"><details class="fcol"><summary><h2>Connect</h2></summary><ul class="flist"><li><a href="#" data-wa>WhatsApp</a></li>${Object.entries(c.social || {}).filter(([, u]) => /^https?:\/\//.test(u)).map(([k, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(k[0].toUpperCase() + k.slice(1))}</a></li>`).join('')}</ul></details></div><div class="col-12 col-md-6 col-lg-2"><details class="fcol"><summary><h2>Legal</h2></summary><ul class="flist">${LEGAL_DOCS.map(([k, t]) => `<li><a href="#/legal/${k}" data-link>${t}</a></li>`).join('')}<li><a href="#/orders" data-link>Your test orders</a></li></ul></details></div></div>
   <p class="legal">\u00a9 ${new Date().getFullYear()} GULABDAS. All rights reserved. Payments on this site are in test mode.</p></div>`;
+  wireFooter();
+}
+/* Phones: the four link groups are collapsed accordions. Tablet and desktop: always open, headings are plain text. */
+const footerMQ = matchMedia('(max-width: 767.98px)');
+let footerWired = false;
+function wireFooter() {
+  const sync = () => $$('#footer .fcol').forEach(d => { d.open = !footerMQ.matches; $('summary', d).tabIndex = footerMQ.matches ? 0 : -1; });
+  sync();
+  if (footerWired) return; footerWired = true;
+  footerMQ.addEventListener('change', sync);
+  $('#footer').addEventListener('click', e => {
+    const sum = e.target.closest('summary'); if (sum && !footerMQ.matches) { e.preventDefault(); return; }       // no toggling on desktop
+    const link = e.target.closest('a'); if (link && footerMQ.matches) { const d = link.closest('details'); if (d) d.open = false; }   // tidy up after following a link
+  });
 }
 async function boot() {
   try { [S.cfg, S.tax] = await Promise.all([api('/settings'), api('/taxonomy')]); }
@@ -437,5 +486,7 @@ async function boot() {
   sel.onchange = () => { S.country = sel.value; store.set('gd_country', S.country); render(); if ($('#cart').classList.contains('show')) renderCart(); };
   render();
 }
+/* the few helpers the optional account module (account.js) needs */
+window.GD_APP = { el, $, esc, toast, fmt, here, render, COUNTRY, POSTAL, S };
 boot();
 })();

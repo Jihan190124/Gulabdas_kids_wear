@@ -1,0 +1,13 @@
+/* Customer account pages. Uses the storefront's own variables and form styles from style.css. */
+.acct-wrap{max-width:32rem}
+.acct-tabs{display:flex;border-bottom:1px solid var(--beige);margin:1.25rem 0}
+.acct-tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:.8rem .5rem;font:inherit;font-weight:600;color:var(--deep);cursor:pointer}
+.acct-tabs button[aria-selected="true"]{color:var(--char);border-bottom-color:var(--gold)}
+.acct-tabs button:focus-visible{outline:2px solid var(--char);outline-offset:-2px}
+.acct-sec{border-top:1px solid var(--beige);padding-top:1.5rem;margin-top:2rem}
+.acct-note{background:var(--cream);border-left:3px solid var(--gold);padding:.75rem 1rem;font-size:.92rem;margin:1rem 0}
+.acct-err{color:#8B2E2E;font-size:.9rem;min-height:1.2em;margin-top:.75rem}
+.acct-ok{color:#2E5D3B;font-size:.9rem}
+.acct-del summary{cursor:pointer;color:var(--deep)}
+.acct-btn-link{background:none;border:0;padding:0;font:inherit;text-decoration:underline;color:inherit;cursor:pointer}
+.icon-btn[hidden]{display:none!important}

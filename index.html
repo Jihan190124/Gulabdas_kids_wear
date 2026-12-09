@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="account.css">
 </head>
 <body>
 <a class="skip" href="#view" id="skip">Skip to content</a>
@@ -43,6 +44,7 @@
     </div>
     <div class="nav-actions">
       <button class="icon-btn" type="button" data-bs-toggle="collapse" data-bs-target="#searchbar" aria-controls="searchbar" aria-expanded="false" aria-label="Search"><i class="bi bi-search" aria-hidden="true"></i></button>
+      <a class="icon-btn" id="acct-btn" href="#/account" data-link aria-label="Sign in or create an account" hidden><i class="bi bi-person" aria-hidden="true"></i></a>
       <button class="icon-btn position-relative" type="button" data-bs-toggle="offcanvas" data-bs-target="#cart" aria-controls="cart" aria-label="Open cart"><i class="bi bi-bag" aria-hidden="true"></i><span id="cart-count" class="count" hidden>0</span></button>
     </div>
   </div></nav>
@@ -153,7 +155,16 @@
 </template>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+<!-- Live store data (Firebase). With firebase-config.js left empty the site keeps using the sample data in fixture-api.js. -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="gd-defaults.js"></script>
 <script src="fixture-api.js"></script>
+<script src="firebase-api.js"></script>
+<script src="account.js"></script>
 <script src="script.js"></script>
 </body>
 </html>
